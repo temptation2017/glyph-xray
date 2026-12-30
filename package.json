@@ -1,0 +1,10 @@
+{
+  "name": "glyph-xray",
+  "version": "1.0.0",
+  "description": "本地纯前端字符透视镜与 OpenType GSUB 连字检查器",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

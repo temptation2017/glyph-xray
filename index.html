@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>glyph-xray — 字符透视镜与字体 GSUB 连字检查器</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">Xr</span>
+        <div>
+          <h1>glyph-xray</h1>
+          <p class="subtitle">纯前端本地透视：BiDi 双向欺骗、Unicode Tags 隐写、零宽字符、同形字与 TTF/OTF 字体 GSUB 连字表</p>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="功能切换">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="text" id="tab-btn-text">文本与代码透视</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="font" id="tab-btn-font">字体 GSUB 二进制检查</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: TEXT X-RAY -->
+    <section id="panel-text" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-text">
+      <div class="card">
+        <div class="section-head">
+          <h2>示例场景（点击一键载入）</h2>
+          <span class="hint">全部为本地虚构样例，数据不离开浏览器</span>
+        </div>
+        <div id="preset-list" class="preset-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>输入待检查文本或代码</h2>
+          <div class="toolbar">
+            <label class="toggle-chip" title="模拟恶意字体利用 OpenType GSUB 把危险表达式视觉替换成无害外观">
+              <input type="checkbox" id="spoof-toggle" />
+              <span>模拟恶意连字替换（Ttf.wtf 原理）</span>
+            </label>
+            <button class="btn primary" id="btn-sanitize">一键净化</button>
+            <button class="btn" id="btn-copy-clean">复制净化结果</button>
+            <button class="btn" id="btn-export-md">复制 Markdown 报告</button>
+            <button class="btn" id="btn-export-json">导出 JSON</button>
+            <button class="btn ghost" id="btn-clear">清空</button>
+          </div>
+        </div>
+        <textarea id="input-text" rows="6" spellcheck="false" placeholder="粘贴代码、Prompt、URL、配置文件或任意文本…"></textarea>
+        <div id="status-toast" class="toast" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card" id="kpi-risk">
+          <div class="kpi-label">综合风险等级</div>
+          <div class="kpi-value" id="val-risk">CLEAN</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">BiDi 双向控制</div>
+          <div class="kpi-value" id="val-bidi">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Unicode Tags</div>
+          <div class="kpi-value" id="val-tag">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">零宽 / 不可见</div>
+          <div class="kpi-value" id="val-invisible">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">同形异义字</div>
+          <div class="kpi-value" id="val-homoglyph">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">非常规空白</div>
+          <div class="kpi-value" id="val-whitespace">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">连字序列</div>
+          <div class="kpi-value" id="val-ligature">0</div>
+        </div>
+      </div>
+
+      <div id="hidden-tag-banner" class="alert-banner hidden">
+        <strong>检出隐藏 Unicode Tags 载荷：</strong>
+        <code id="hidden-tag-text"></code>
+      </div>
+
+      <div class="split-grid">
+        <div class="card pane">
+          <div class="section-head">
+            <h2>肉眼所见（Rendered）</h2>
+            <span class="badge" id="rendered-mode-badge">正常渲染</span>
+          </div>
+          <pre id="rendered-view" class="code-box"></pre>
+        </div>
+        <div class="card pane">
+          <div class="section-head">
+            <h2>真实码点透视（X-Ray）</h2>
+            <span class="hint" id="char-meta">0 码点</span>
+          </div>
+          <pre id="xray-view" class="code-box xray-box"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>问题明细</h2>
+          <span class="hint" id="findings-summary">共 0 条异常</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>位置</th>
+                <th>类别</th>
+                <th>码点</th>
+                <th>UTF-8 字节</th>
+                <th>名称与风险说明</th>
+              </tr>
+            </thead>
+            <tbody id="findings-tbody">
+              <tr><td colspan="6" class="empty-cell">当前文本未发现异常字符</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FONT GSUB INSPECTOR -->
+    <section id="panel-font" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-font">
+      <div class="card">
+        <div class="section-head">
+          <h2>本地解析 TTF / OTF 字体 GSUB 表</h2>
+          <div class="toolbar">
+            <button class="btn primary" id="btn-demo-font">加载内置演示 TTF</button>
+          </div>
+        </div>
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <input type="file" id="font-file" accept=".ttf,.otf" hidden />
+          <p class="drop-title">拖拽 .ttf / .otf 字体文件到这里，或点击选择文件</p>
+          <p class="drop-sub">纯浏览器 DataView 二进制解析，字体文件不会上传到任何服务器</p>
+        </div>
+        <div id="font-error" class="alert-banner hidden"></div>
+      </div>
+
+      <div id="font-result" class="hidden">
+        <div class="kpi-grid font-kpis">
+          <div class="kpi-card">
+            <div class="kpi-label">字体名称</div>
+            <div class="kpi-value sm" id="font-name">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">容器格式</div>
+            <div class="kpi-value sm" id="font-format">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">文件大小 / 表数量</div>
+            <div class="kpi-value sm" id="font-size">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">字形总数 (maxp)</div>
+            <div class="kpi-value sm" id="font-glyphs">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">GSUB 查找表数</div>
+            <div class="kpi-value sm" id="font-lookups">—</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <h2>GSUB 连字与上下文替换评估</h2>
+            <span class="badge" id="font-risk-badge">—</span>
+          </div>
+          <p id="font-summary" class="summary-text"></p>
+          <div class="meta-row">
+            <strong>Scripts：</strong><span id="font-scripts">—</span>
+          </div>
+          <div class="meta-row">
+            <strong>Features：</strong><div id="font-features" class="tag-cloud"></div>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="card">
+            <div class="section-head">
+              <h2>GSUB LookupType 分布</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Type</th><th>替换机制</th><th>数量</th></tr>
+                </thead>
+                <tbody id="font-lookups-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="section-head">
+              <h2>SFNT 表目录</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Tag</th><th>Offset</th><th>Length (Bytes)</th></tr>
+                </thead>
+                <tbody id="font-tables-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>glyph-xray · 零依赖纯前端工具 · MIT License</span>
+    <a href="https://github.com/temptation2017/glyph-xray" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+  </footer>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
